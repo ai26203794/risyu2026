@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>授業検索・時間割</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="page-header">
+    <div class="container">
+      <h1>授業検索・時間割</h1>
+      <p class="subtitle">CSVから授業情報を読み込み、学期・曜日・時限で絞り込み</p>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="config-section card">
+      <h2>1. CSVファイルを読み込む</h2>
+      <p class="helper-text">
+        授業情報が入ったCSVファイルを選択してください。
+      </p>
+      <input type="file" id="csvFileInput" accept=".csv" />
+
+      <div id="mappingSection" class="mapping-section hidden">
+        <h3>2. 列の対応付け（必要に応じて変更）</h3>
+        <div class="mapping-grid">
+          <label>
+            曜日列
+            <select id="dayColumnSelect"></select>
+          </label>
+          <label>
+            時限列
+            <select id="periodColumnSelect"></select>
+          </label>
+          <label>
+            学期列（春夏秋冬）
+            <select id="termColumnSelect"></select>
+          </label>
+          <label>
+            科目名列
+            <select id="nameColumnSelect"></select>
+          </label>
+          <label>
+            担当教員列（任意）
+            <select id="teacherColumnSelect"></select>
+          </label>
+          <label>
+            教室列（任意）
+            <select id="roomColumnSelect"></select>
+          </label>
+        </div>
+        <p class="helper-text small">
+          CSVのヘッダー名と合わない場合は、プルダウンから正しい列を選び直してください。
+        </p>
+      </div>
+    </section>
+
+    <section class="term-section card">
+      <h2>3. 学期を選ぶ</h2>
+      <div class="term-buttons">
+        <button type="button" class="term-button active" data-term="春">春</button>
+        <button type="button" class="term-button" data-term="夏">夏</button>
+        <button type="button" class="term-button" data-term="秋">秋</button>
+        <button type="button" class="term-button" data-term="冬">冬</button>
+      </div>
+      <p class="helper-text small">
+        CSV側で「春学期」「春夏」などになっている場合も、「春」「夏」などを含む授業が対象になります。
+      </p>
+    </section>
+
+    <section class="timetable-section card">
+      <h2>4. 時間割からコマを選ぶ</h2>
+      <div class="timetable-wrapper">
+        <table class="timetable" id="timetable">
+          <thead>
+            <tr>
+              <th></th>
+              <th>月</th>
+              <th>火</th>
+              <th>水</th>
+              <th>木</th>
+              <th>金</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th>1限</th>
+              <td data-day="月" data-period="1"></td>
+              <td data-day="火" data-period="1"></td>
+              <td data-day="水" data-period="1"></td>
+              <td data-day="木" data-period="1"></td>
+              <td data-day="金" data-period="1"></td>
+            </tr>
+            <tr>
+              <th>2限</th>
+              <td data-day="月" data-period="2"></td>
+              <td data-day="火" data-period="2"></td>
+              <td data-day="水" data-period="2"></td>
+              <td data-day="木" data-period="2"></td>
+              <td data-day="金" data-period="2"></td>
+            </tr>
+            <tr>
+              <th>3限</th>
+              <td data-day="月" data-period="3"></td>
+              <td data-day="火" data-period="3"></td>
+              <td data-day="水" data-period="3"></td>
+              <td data-day="木" data-period="3"></td>
+              <td data-day="金" data-period="3"></td>
+            </tr>
+            <tr>
+              <th>4限</th>
+              <td data-day="月" data-period="4"></td>
+              <td data-day="火" data-period="4"></td>
+              <td data-day="水" data-period="4"></td>
+              <td data-day="木" data-period="4"></td>
+              <td data-day="金" data-period="4"></td>
+            </tr>
+            <tr>
+              <th>5限</th>
+              <td data-day="月" data-period="5"></td>
+              <td data-day="火" data-period="5"></td>
+              <td data-day="水" data-period="5"></td>
+              <td data-day="木" data-period="5"></td>
+              <td data-day="金" data-period="5"></td>
+            </tr>
+            <tr>
+              <th>6限</th>
+              <td data-day="月" data-period="6"></td>
+              <td data-day="火" data-period="6"></td>
+              <td data-day="水" data-period="6"></td>
+              <td data-day="木" data-period="6"></td>
+              <td data-day="金" data-period="6"></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="helper-text small">
+        表のマスをクリックすると、その学期・曜日・時限に開講されている授業が下に表示されます。
+      </p>
+    </section>
+
+    <section class="results-section card">
+      <h2>5. 授業一覧・キーワード検索</h2>
+      <div class="search-bar">
+        <input
+          type="text"
+          id="keywordInput"
+          placeholder="科目名・担当教員などで検索"
+        />
+        <button type="button" id="clearFilterButton">絞り込み解除</button>
+      </div>
+      <p id="resultSummary" class="result-summary"></p>
+      <ul id="courseList" class="course-list"></ul>
+    </section>
+  </main>
+
+  <footer class="page-footer">
+    <div class="container">
+      <small>簡易授業検索ツール（ローカルでのみ動作）</small>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
