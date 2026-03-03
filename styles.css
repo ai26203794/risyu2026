@@ -146,6 +146,29 @@ input[type="file"] {
   background-color: #f9fafb;
 }
 
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-bottom: 8px;
+}
+
+.filter-row label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.filter-row select {
+  margin-top: 2px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 0.84rem;
+  background-color: #f9fafb;
+}
+
 .term-buttons {
   display: inline-flex;
   padding: 2px;

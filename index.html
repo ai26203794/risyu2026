@@ -18,42 +18,9 @@
     <section class="config-section card">
       <h2>1. CSVファイルを読み込む</h2>
       <p class="helper-text">
-        授業情報が入ったCSVファイルを選択してください。
+        授業情報が入ったCSVファイルを選択してください（カラム名が「開講所属, 開講, 曜日・時限, 科目, 担当, 教授言語, 抽選対象」である前提です）。
       </p>
       <input type="file" id="csvFileInput" accept=".csv" />
-
-      <div id="mappingSection" class="mapping-section hidden">
-        <h3>2. 列の対応付け（必要に応じて変更）</h3>
-        <div class="mapping-grid">
-          <label>
-            曜日列
-            <select id="dayColumnSelect"></select>
-          </label>
-          <label>
-            時限列
-            <select id="periodColumnSelect"></select>
-          </label>
-          <label>
-            学期列（春夏秋冬）
-            <select id="termColumnSelect"></select>
-          </label>
-          <label>
-            科目名列
-            <select id="nameColumnSelect"></select>
-          </label>
-          <label>
-            担当教員列（任意）
-            <select id="teacherColumnSelect"></select>
-          </label>
-          <label>
-            教室列（任意）
-            <select id="roomColumnSelect"></select>
-          </label>
-        </div>
-        <p class="helper-text small">
-          CSVのヘッダー名と合わない場合は、プルダウンから正しい列を選び直してください。
-        </p>
-      </div>
     </section>
 
     <section class="term-section card">
@@ -141,7 +108,27 @@
     </section>
 
     <section class="results-section card">
-      <h2>5. 授業一覧・キーワード検索</h2>
+      <h2>5. 絞り込み・授業一覧</h2>
+      <div class="filter-row">
+        <label>
+          開講所属
+          <select id="filterDepartment"></select>
+        </label>
+        <label>
+          開講時期（元カラム: 開講）
+          <select id="filterTermOriginal"></select>
+        </label>
+      </div>
+      <div class="filter-row">
+        <label>
+          教授言語
+          <select id="filterLanguage"></select>
+        </label>
+        <label>
+          抽選対象
+          <select id="filterLottery"></select>
+        </label>
+      </div>
       <div class="search-bar">
         <input
           type="text"

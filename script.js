@@ -5,10 +5,24 @@ let selectedSlot = null;
 
 const DAY_LABELS = ["月", "火", "水", "木", "金"];
 
+// CSVカラム名（固定）
+const KEY_DEPARTMENT = "開講所属";
+const KEY_TERM = "開講"; // 画面上では「開講時期」と表示
+const KEY_DAY_PERIOD = "曜日・時限";
+const KEY_NAME = "科目";
+const KEY_TEACHER = "担当";
+const KEY_LANGUAGE = "教授言語";
+const KEY_LOTTERY = "抽選対象";
+
 document.addEventListener("DOMContentLoaded", () => {
   const fileInput = document.getElementById("csvFileInput");
   const keywordInput = document.getElementById("keywordInput");
   const clearFilterButton = document.getElementById("clearFilterButton");
+
+  const filterDepartment = document.getElementById("filterDepartment");
+  const filterTermOriginal = document.getElementById("filterTermOriginal");
+  const filterLanguage = document.getElementById("filterLanguage");
+  const filterLottery = document.getElementById("filterLottery");
 
   if (fileInput) {
     fileInput.addEventListener("change", handleFileInputChange);
@@ -21,6 +35,7 @@ document.addEventListener("DOMContentLoaded", () => {
         .forEach((b) => b.classList.remove("active"));
       btn.classList.add("active");
       currentTerm = btn.dataset.term || "春";
+      recomputeSlotCounts();
       refreshView();
     });
   });
@@ -39,12 +54,23 @@ document.addEventListener("DOMContentLoaded", () => {
       if (keywordInput) {
         keywordInput.value = "";
       }
+      if (filterDepartment) filterDepartment.value = "";
+      if (filterTermOriginal) filterTermOriginal.value = "";
+      if (filterLanguage) filterLanguage.value = "";
+      if (filterLottery) filterLottery.value = "";
       document
         .querySelectorAll("#timetable tbody td")
         .forEach((c) => c.classList.remove("selected"));
       refreshView();
     });
   }
+
+  [filterDepartment, filterTermOriginal, filterLanguage, filterLottery].forEach(
+    (select) => {
+      if (!select) return;
+      select.addEventListener("change", () => refreshView());
+    }
+  );
 });
 
 function handleFileInputChange(event) {
@@ -63,8 +89,40 @@ function handleFileInputChange(event) {
         alert("CSVのヘッダー行が読み取れませんでした。");
         return;
       }
-      setupMappingUI(headers);
-      rebuildCoursesFromMapping();
+
+      const missing = [
+        KEY_DEPARTMENT,
+        KEY_TERM,
+        KEY_DAY_PERIOD,
+        KEY_NAME,
+        KEY_TEACHER,
+        KEY_LANGUAGE,
+        KEY_LOTTERY,
+      ].filter((k) => !headers.includes(k));
+
+      if (missing.length > 0) {
+        alert(
+          "想定しているカラム名と異なります。\n必要なカラム: " +
+            [
+              KEY_DEPARTMENT,
+              KEY_TERM,
+              KEY_DAY_PERIOD,
+              KEY_NAME,
+              KEY_TEACHER,
+              KEY_LANGUAGE,
+              KEY_LOTTERY,
+            ].join(", ")
+        );
+        rawRows = [];
+        courses = [];
+        refreshView();
+        return;
+      }
+
+      buildCoursesFromRaw();
+      buildFilterOptions();
+      recomputeSlotCounts();
+      refreshView();
     },
     error: (error) => {
       console.error(error);
@@ -73,104 +131,95 @@ function handleFileInputChange(event) {
   });
 }
 
-function setupMappingUI(headers) {
-  const mappingSection = document.getElementById("mappingSection");
-  if (!mappingSection) return;
-  mappingSection.classList.remove("hidden");
-
-  fillSelect("dayColumnSelect", headers, guessDayHeader);
-  fillSelect("periodColumnSelect", headers, guessPeriodHeader);
-  fillSelect("termColumnSelect", headers, guessTermHeader);
-  fillSelect("nameColumnSelect", headers, guessNameHeader);
-  fillSelect("teacherColumnSelect", headers, guessTeacherHeader, true);
-  fillSelect("roomColumnSelect", headers, guessRoomHeader, true);
-
-  mappingSection
-    .querySelectorAll("select")
-    .forEach((select) =>
-      select.addEventListener("change", () => rebuildCoursesFromMapping())
-    );
-}
-
-function fillSelect(id, headers, guessFn, allowEmpty = false) {
-  const select = document.getElementById(id);
-  if (!select) return;
-  select.innerHTML = "";
-
-  if (allowEmpty) {
-    const optEmpty = document.createElement("option");
-    optEmpty.value = "";
-    optEmpty.textContent = "(なし)";
-    select.appendChild(optEmpty);
-  }
-
-  headers.forEach((header) => {
-    const opt = document.createElement("option");
-    opt.value = header;
-    opt.textContent = header;
-    select.appendChild(opt);
-  });
-
-  const guessed = guessFn(headers);
-  if (guessed && headers.includes(guessed)) {
-    select.value = guessed;
-  }
-}
-
-function rebuildCoursesFromMapping() {
+function buildCoursesFromRaw() {
   if (!rawRows || rawRows.length === 0) {
     courses = [];
-    refreshView();
-    return;
-  }
-
-  const dayKey = getSelectValue("dayColumnSelect");
-  const periodKey = getSelectValue("periodColumnSelect");
-  const termKey = getSelectValue("termColumnSelect");
-  const nameKey = getSelectValue("nameColumnSelect");
-  const teacherKey = getSelectValue("teacherColumnSelect");
-  const roomKey = getSelectValue("roomColumnSelect");
-
-  if (!dayKey || !periodKey || !termKey || !nameKey) {
-    courses = [];
-    refreshView();
     return;
   }
 
   courses = rawRows
     .map((row) => {
-      const rawDay = safeValue(row[dayKey]);
-      const rawPeriod = safeValue(row[periodKey]);
-      const rawTerm = safeValue(row[termKey]);
+      const dayPeriodRaw = safeValue(row[KEY_DAY_PERIOD]);
+      const termRaw = safeValue(row[KEY_TERM]);
+      const { day, period } = parseDayPeriod(dayPeriodRaw);
 
-      const day = normalizeDay(rawDay);
-      const period = normalizePeriod(rawPeriod);
-      const term = normalizeTerm(rawTerm);
-
-      if (!day || !period || !term) {
+      if (!day || !period || !termRaw) {
         return null;
       }
 
       return {
+        department: safeValue(row[KEY_DEPARTMENT]),
+        term: normalizeTerm(termRaw),
         day,
         period,
-        term,
-        name: nameKey ? safeValue(row[nameKey]) : "",
-        teacher: teacherKey ? safeValue(row[teacherKey]) : "",
-        room: roomKey ? safeValue(row[roomKey]) : "",
+        dayPeriodRaw,
+        name: safeValue(row[KEY_NAME]),
+        teacher: safeValue(row[KEY_TEACHER]),
+        language: safeValue(row[KEY_LANGUAGE]),
+        lottery: safeValue(row[KEY_LOTTERY]),
         raw: row,
       };
     })
     .filter(Boolean);
+}
 
-  recomputeSlotCounts();
-  refreshView();
+function buildFilterOptions() {
+  const departmentSelect = document.getElementById("filterDepartment");
+  const termSelect = document.getElementById("filterTermOriginal");
+  const languageSelect = document.getElementById("filterLanguage");
+  const lotterySelect = document.getElementById("filterLottery");
+
+  const makeOptions = (select, values) => {
+    if (!select) return;
+    select.innerHTML = "";
+    const allOpt = document.createElement("option");
+    allOpt.value = "";
+    allOpt.textContent = "すべて";
+    select.appendChild(allOpt);
+    values.forEach((v) => {
+      const opt = document.createElement("option");
+      opt.value = v;
+      opt.textContent = v;
+      select.appendChild(opt);
+    });
+  };
+
+  if (!courses || courses.length === 0) {
+    makeOptions(departmentSelect, []);
+    makeOptions(termSelect, []);
+    makeOptions(languageSelect, []);
+    makeOptions(lotterySelect, []);
+    return;
+  }
+
+  const departments = Array.from(
+    new Set(courses.map((c) => c.department).filter((v) => v))
+  ).sort();
+  const terms = Array.from(
+    new Set(courses.map((c) => c.term).filter((v) => v))
+  ).sort();
+  const languages = Array.from(
+    new Set(courses.map((c) => c.language).filter((v) => v))
+  ).sort();
+  const lotteries = Array.from(
+    new Set(courses.map((c) => c.lottery).filter((v) => v))
+  ).sort();
+
+  makeOptions(departmentSelect, departments);
+  makeOptions(termSelect, terms);
+  makeOptions(languageSelect, languages);
+  makeOptions(lotterySelect, lotteries);
 }
 
 function refreshView() {
   const listEl = document.getElementById("courseList");
   const summaryEl = document.getElementById("resultSummary");
   const keywordEl = document.getElementById("keywordInput");
+
+  const filterDepartment = document.getElementById("filterDepartment");
+  const filterTermOriginal = document.getElementById("filterTermOriginal");
+  const filterLanguage = document.getElementById("filterLanguage");
+  const filterLottery = document.getElementById("filterLottery");
 
   if (!listEl || !summaryEl) return;
 
@@ -182,6 +231,10 @@ function refreshView() {
   }
 
   const keyword = keywordEl ? keywordEl.value.trim() : "";
+  const deptFilter = filterDepartment ? filterDepartment.value : "";
+  const termFilter = filterTermOriginal ? filterTermOriginal.value : "";
+  const langFilter = filterLanguage ? filterLanguage.value : "";
+  const lotteryFilter = filterLottery ? filterLottery.value : "";
 
   let filtered = courses.filter((c) => matchesTerm(c.term, currentTerm));
 
@@ -191,10 +244,26 @@ function refreshView() {
     );
   }
 
+  if (deptFilter) {
+    filtered = filtered.filter((c) => c.department === deptFilter);
+  }
+
+  if (termFilter) {
+    filtered = filtered.filter((c) => c.term === termFilter);
+  }
+
+  if (langFilter) {
+    filtered = filtered.filter((c) => c.language === langFilter);
+  }
+
+  if (lotteryFilter) {
+    filtered = filtered.filter((c) => c.lottery === lotteryFilter);
+  }
+
   if (keyword) {
     const lower = keyword.toLowerCase();
     filtered = filtered.filter((c) => {
-      const text = `${c.name} ${c.teacher} ${c.room}`.toLowerCase();
+      const text = `${c.name} ${c.teacher} ${c.department} ${c.language}`.toLowerCase();
       return text.includes(lower);
     });
   }
@@ -215,11 +284,11 @@ function refreshView() {
       const meta = document.createElement("div");
       meta.className = "course-meta";
       const metaParts = [];
-      metaParts.push(
-        `${course.term}・${course.day}${course.period}限`
-      );
+      metaParts.push(`${course.term}・${course.day}${course.period}限`);
+      if (course.department) metaParts.push(course.department);
       if (course.teacher) metaParts.push(course.teacher);
-      if (course.room) metaParts.push(course.room);
+      if (course.language) metaParts.push(course.language);
+      if (course.lottery) metaParts.push(`抽選対象: ${course.lottery}`);
 
       meta.textContent = metaParts.join("・");
 
@@ -290,30 +359,25 @@ function recomputeSlotCounts() {
   });
 }
 
-function getSelectValue(id) {
-  const el = document.getElementById(id);
-  return el ? el.value : "";
-}
-
 function safeValue(v) {
   if (v == null) return "";
   return String(v).trim();
 }
 
-function normalizeDay(value) {
-  if (!value) return "";
-  const v = value.trim();
-  const first = v.charAt(0);
-  if (DAY_LABELS.includes(first)) {
-    return first;
+function parseDayPeriod(value) {
+  const v = safeValue(value);
+  if (!v) return { day: "", period: null };
+
+  let day = "";
+  for (const d of DAY_LABELS) {
+    if (v.includes(d)) {
+      day = d;
+      break;
+    }
   }
-  const lower = v.toLowerCase();
-  if (lower.startsWith("mon")) return "月";
-  if (lower.startsWith("tue")) return "火";
-  if (lower.startsWith("wed")) return "水";
-  if (lower.startsWith("thu")) return "木";
-  if (lower.startsWith("fri")) return "金";
-  return "";
+
+  const period = normalizePeriod(v);
+  return { day, period };
 }
 
 function normalizePeriod(value) {
@@ -337,76 +401,3 @@ function matchesTerm(termStr, targetTerm) {
   if (!termStr || !targetTerm) return false;
   return termStr.includes(targetTerm);
 }
-
-function guessDayHeader(headers) {
-  for (const h of headers) {
-    if (h.includes("曜")) return h;
-  }
-  for (const h of headers) {
-    const lower = h.toLowerCase();
-    if (lower.includes("day")) return h;
-  }
-  return headers[0];
-}
-
-function guessPeriodHeader(headers) {
-  for (const h of headers) {
-    if (h.includes("時限") || h.includes("限")) return h;
-  }
-  for (const h of headers) {
-    const lower = h.toLowerCase();
-    if (lower.includes("period")) return h;
-  }
-  return headers[0];
-}
-
-function guessTermHeader(headers) {
-  for (const h of headers) {
-    if (h.includes("学期") || h.includes("期") || h.includes("ターム")) return h;
-  }
-  for (const h of headers) {
-    const lower = h.toLowerCase();
-    if (lower.includes("term") || lower.includes("semester")) return h;
-  }
-  return headers[0];
-}
-
-function guessNameHeader(headers) {
-  for (const h of headers) {
-    if (h.includes("科目") || h.includes("授業") || h.includes("講義") || h.includes("科目名")) {
-      return h;
-    }
-  }
-  for (const h of headers) {
-    const lower = h.toLowerCase();
-    if (lower.includes("name") || lower.includes("title")) return h;
-  }
-  return headers[0];
-}
-
-function guessTeacherHeader(headers) {
-  for (const h of headers) {
-    if (h.includes("教員") || h.includes("担当") || h.includes("教師") || h.includes("先生")) {
-      return h;
-    }
-  }
-  for (const h of headers) {
-    const lower = h.toLowerCase();
-    if (lower.includes("teacher") || lower.includes("instructor")) return h;
-  }
-  return "";
-}
-
-function guessRoomHeader(headers) {
-  for (const h of headers) {
-    if (h.includes("教室") || h.includes("校舎") || h.includes("教場") || h.includes("場所")) {
-      return h;
-    }
-  }
-  for (const h of headers) {
-    const lower = h.toLowerCase();
-    if (lower.includes("room") || lower.includes("classroom")) return h;
-  }
-  return "";
-}
-
